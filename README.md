@@ -590,7 +590,7 @@ noir.on('accountChanged', ({ shielded, transparent, accounts }) => {
 });
 ```
 
-Transaction and signing failures emit `error` without clearing the active connection. The adapter only enters the disconnected state after an explicit provider `disconnect` event, an `accountsChanged` event carrying `null`, or an application call to `disconnect()`.
+Transaction and signing failures emit `error` without clearing a valid connection. An authorization error (`4100`) immediately clears the connection, addresses, and cached public key and emits `disconnect`; the original error remains available as `WalletProviderError` with `providerCode: 4100`. This also applies to public-key reads and silent account restoration. A null account read, an explicit provider `disconnect` event, an `accountsChanged` event carrying `null`, or an application call to `disconnect()` also clears the connection. User rejection and network failures do not disconnect the wallet. WalletConnect rejects reuse of a session that returned `4100`; approve a new session to reconnect.
 
 ## Zcash-specific considerations
 

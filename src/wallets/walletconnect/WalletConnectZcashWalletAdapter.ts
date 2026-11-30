@@ -164,6 +164,7 @@ export class WalletConnectZcashWalletAdapter extends BaseZcashWalletAdapter {
   private initializationPromise: Promise<WalletConnectSignClient> | null = null;
   private connectPromise: Promise<ZcashConnection> | null = null;
   private listenersBound = false;
+  private readonly unauthorizedSessionTopics = new Set<string>();
 
   private readonly handleSessionDelete = (event: WalletConnectEventPayload): void => {
     if (event.topic === this.session?.topic) {
@@ -392,7 +393,9 @@ export class WalletConnectZcashWalletAdapter extends BaseZcashWalletAdapter {
 
   private async performConnect(options: ConnectOptions): Promise<ZcashConnection> {
     const client = await this.requireClient();
-    const restored = client.session.getAll().find(isCompatibleSession);
+    const restored = client.session.getAll().find((session) =>
+      !this.unauthorizedSessionTopics.has(session.topic) && isCompatibleSession(session),
+    );
 
     if (restored) return this.useSession(restored);
     if (options.silent) {
@@ -441,6 +444,9 @@ export class WalletConnectZcashWalletAdapter extends BaseZcashWalletAdapter {
 
   private useSession(session: WalletConnectSession): ZcashConnection {
     validateSession(session);
+    if (this.unauthorizedSessionTopics.has(session.topic)) {
+      throw new WalletNotConnectedError('WalletConnect session authorization was revoked; approve a new session');
+    }
     const connection = connectionFromSession(session);
     this.session = session;
     this.bindClientEvents();
@@ -486,6 +492,12 @@ export class WalletConnectZcashWalletAdapter extends BaseZcashWalletAdapter {
       const normalized = isObject(error) && error.code === -32602
         ? new WalletInvalidInputError(typeof error.message === 'string' ? error.message : 'Invalid WalletConnect request parameters', error)
         : normalizeProviderError(error, `WalletConnect request failed: ${method}`);
+      if (this.session === session && normalized instanceof WalletProviderError &&
+          normalized.providerCode === 4100) {
+        this.unauthorizedSessionTopics.add(session.topic);
+        // Clear local state immediately; relay cleanup must not delay rejection.
+        void this.disconnect().catch(() => undefined);
+      }
       this.reportError(normalized);
       throw normalized;
     }

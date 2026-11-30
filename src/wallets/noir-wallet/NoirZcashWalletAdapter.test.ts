@@ -2,6 +2,7 @@ import {
   UserRejectedError,
   WalletInvalidInputError,
   WalletMethodNotSupportedError,
+  WalletProviderError,
   WalletReadyState,
   WalletStore,
 } from '../../core/index.js';
@@ -272,6 +273,97 @@ describe('NoirZcashWalletAdapter', () => {
     ).rejects.toBeInstanceOf(WalletMethodNotSupportedError);
   });
 
+  it.each(['balance', 'publicKey', 'signature', 'transaction', 'silentConnect'])(
+    'clears a revoked authorization on %s and can reconnect explicitly', async (operation) => {
+      const provider = new MockProvider();
+      const adapter = new NoirZcashWalletAdapter({ provider });
+      const disconnected = vi.fn();
+      const errors = vi.fn();
+      adapter.on('disconnect', disconnected);
+      adapter.on('error', errors);
+      await adapter.connect();
+      // Populate the identity cached by an account-change refresh as well.
+      provider.emit('accountsChanged', primaryConnection);
+      await vi.waitFor(() => expect(adapter.publicKey).toBe('02abcdef'));
+      provider.rejectNext = Object.assign(new Error('Not authorized'), { code: 4100 });
+      const request = operation === 'balance' ? adapter.getBalance()
+        : operation === 'publicKey' ? adapter.getPublicKey({ signingMode: 'derived' })
+        : operation === 'signature' ? adapter.signMessage('hello')
+        : operation === 'silentConnect' ? adapter.connect({ silent: true })
+        : adapter.sendTransaction({ to: 'u1Recipient', amount: '0.1' });
+      await expect(request).rejects.toMatchObject({
+        code: 'PROVIDER_ERROR', providerCode: 4100,
+      });
+      expect(adapter.isConnected).toBe(false);
+      expect(adapter.connection).toBeNull();
+      expect(adapter.address).toBeNull();
+      expect(adapter.publicKey).toBeNull();
+      expect(adapter.readyState).toBe(WalletReadyState.Installed);
+      expect(disconnected).toHaveBeenCalledOnce();
+      expect(errors).toHaveBeenCalledOnce();
+      await adapter.connect();
+      expect(adapter.isConnected).toBe(true);
+      expect(provider.listeners.get('accountsChanged')?.size).toBe(1);
+    },
+  );
+
+  it('does not disconnect on a network or internal provider failure', async () => {
+    const provider = new MockProvider();
+    const adapter = new NoirZcashWalletAdapter({ provider });
+    await adapter.connect();
+    provider.rejectNext = Object.assign(new Error('RPC unavailable'), { code: -32603 });
+    await expect(adapter.getBalance()).rejects.toBeInstanceOf(WalletProviderError);
+    expect(adapter.isConnected).toBe(true);
+  });
+
+  it('clears authorization when an account read returns null', async () => {
+    const provider = new MockProvider();
+    const adapter = new NoirZcashWalletAdapter({ provider });
+    await adapter.connect();
+    provider.connected = false;
+    await expect(adapter.getAccounts()).resolves.toBeNull();
+    expect(adapter.isConnected).toBe(false);
+  });
+
+  it('does not let a pending account refresh resurrect a revoked connection', async () => {
+    const provider = new MockProvider();
+    const adapter = new NoirZcashWalletAdapter({ provider });
+    await adapter.connect();
+    let resolve!: (value: typeof primaryConnection) => void;
+    const response = new Promise<typeof primaryConnection>((complete) => { resolve = complete; });
+    vi.spyOn(provider, 'request').mockImplementationOnce(async <T>() => await response as T);
+    provider.emit('accountsChanged', primaryConnection);
+    provider.rejectNext = Object.assign(new Error('Not authorized'), { code: 4100 });
+    await expect(adapter.getBalance()).rejects.toMatchObject({ providerCode: 4100 });
+    resolve(primaryConnection);
+    await response;
+    await Promise.resolve();
+    expect(adapter.isConnected).toBe(false);
+    expect(adapter.connection).toBeNull();
+    expect(provider.requests.filter(({ method }) => method === 'zcash_getPublicKey')).toHaveLength(0);
+    provider.emit('accountsChanged', primaryConnection);
+    await Promise.resolve();
+    expect(adapter.isConnected).toBe(false);
+  });
+
+  it('does not revoke a fresh connection for a late error from an old request', async () => {
+    const provider = new MockProvider();
+    const adapter = new NoirZcashWalletAdapter({ provider });
+    await adapter.connect();
+    let reject!: (error: unknown) => void;
+    const started = vi.fn();
+    vi.spyOn(provider, 'request').mockImplementationOnce(async () => {
+      started();
+      return new Promise((_resolve, fail) => { reject = fail; });
+    });
+    const pending = expect(adapter.getBalance()).rejects.toMatchObject({ providerCode: 4100 });
+    await vi.waitFor(() => expect(started).toHaveBeenCalled());
+    await adapter.connect();
+    reject(Object.assign(new Error('Old authorization revoked'), { code: 4100 }));
+    await pending;
+    expect(adapter.isConnected).toBe(true);
+  });
+
   it('maps provider rejection code 4001 to a stable adapter error', async () => {
     const provider = new MockProvider();
     provider.rejectNext = Object.assign(new Error('Rejected'), { code: 4001 });
@@ -328,6 +420,19 @@ describe('NoirZcashWalletAdapter', () => {
 });
 
 describe('WalletStore', () => {
+  it('publishes cleared addresses and identity immediately after authorization is revoked', async () => {
+    const provider = new MockProvider();
+    const adapter = new NoirZcashWalletAdapter({ provider });
+    const store = new WalletStore({ storage: null });
+    store.registerAdapter(adapter);
+    await store.connect(adapter.name);
+    provider.rejectNext = Object.assign(new Error('Not authorized'), { code: 4100 });
+    await expect(adapter.getPublicKey()).rejects.toMatchObject({ providerCode: 4100 });
+    expect(store.getSnapshot()).toMatchObject({
+      isConnected: false, address: null, publicKey: null,
+      transparentAddress: null, shieldedAddress: null,
+    });
+  });
   it('registers, persists and silently reconnects a Zcash adapter', async () => {
     const provider = new MockProvider();
     const adapter = new NoirZcashWalletAdapter({ provider });

@@ -315,7 +315,6 @@ describe('WalletConnectZcashWalletAdapter', () => {
     { code: 5000, error: UserRejectedError },
     { code: 4200, error: WalletMethodNotSupportedError },
     { code: -32602, error: WalletInvalidInputError },
-    { code: 4100, error: WalletProviderError },
     { code: -32000, error: WalletProviderError },
     { code: -32603, error: WalletProviderError },
     { code: 12345, error: WalletProviderError },
@@ -331,6 +330,54 @@ describe('WalletConnectZcashWalletAdapter', () => {
     if (code === -32602 || code === 5000) expect((rejection as Error).cause).toBe(failure);
     expect(adapter.isConnected).toBe(true);
     await expect(adapter.getBalance()).resolves.toMatchObject({ total: '12.5' });
+  });
+
+  it('invalidates unauthorized sessions immediately without waiting for relay cleanup', async () => {
+    const client = new MockSignClient();
+    const session = createSession();
+    client.sessions = [session];
+    const adapter = new WalletConnectZcashWalletAdapter({ projectId: 'project-id', client });
+    const disconnected = vi.fn();
+    adapter.on('disconnect', disconnected);
+    await adapter.connect();
+    const cleanup = deferred<undefined>();
+    client.disconnect.mockImplementationOnce(() => cleanup.promise);
+    client.rejectNext = Object.assign(new Error('Not authorized'), { code: 4100 });
+    await expect(adapter.getBalance()).rejects.toMatchObject({ providerCode: 4100 });
+    expect(adapter.isConnected).toBe(false);
+    expect(adapter.connection).toBeNull();
+    expect(adapter.address).toBeNull();
+    expect(disconnected).toHaveBeenCalledOnce();
+    await expect(adapter.getBalance()).rejects.toBeInstanceOf(WalletNotConnectedError);
+    // A cached session must not silently restore the authorization just revoked.
+    await expect(adapter.connect({ silent: true })).rejects.toBeInstanceOf(WalletNotConnectedError);
+    client.approvedSession = createSession('new-authorized-session');
+    await adapter.connect();
+    cleanup.resolve(undefined);
+    await Promise.resolve();
+    expect(adapter.isConnected).toBe(true);
+    await adapter.getBalance();
+    expect(client.requests.at(-1)?.topic).toBe('new-authorized-session');
+  });
+
+  it('does not invalidate a new session for a late unauthorized response from an old session', async () => {
+    const client = new MockSignClient();
+    const adapter = new WalletConnectZcashWalletAdapter({ projectId: 'project-id', client });
+    await adapter.connect();
+    const started = deferred<void>();
+    let reject!: (error: unknown) => void;
+    vi.spyOn(client, 'request').mockImplementationOnce(async () => {
+      started.resolve();
+      return new Promise((_resolve, fail) => { reject = fail; });
+    });
+    const pending = expect(adapter.getBalance()).rejects.toMatchObject({ providerCode: 4100 });
+    await started.promise;
+    await adapter.disconnect();
+    client.approvedSession = createSession('new-session');
+    await adapter.connect();
+    reject(Object.assign(new Error('Old session revoked'), { code: 4100 }));
+    await pending;
+    expect(adapter.isConnected).toBe(true);
   });
 
   it('uses the official WalletConnect icon', () => {

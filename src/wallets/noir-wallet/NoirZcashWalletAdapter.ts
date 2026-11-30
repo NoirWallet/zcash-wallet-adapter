@@ -77,11 +77,12 @@ export class NoirZcashWalletAdapter extends BaseZcashWalletAdapter {
   private readonly detectionTimeout: number;
   private detectionPromise: Promise<boolean> | null = null;
   private listenersBound = false;
+  private connectionRevision = 0;
 
   private readonly handleAccountsChanged = (...args: unknown[]): void => {
     const addresses = args[0];
     if (addresses === null) {
-      this.setDisconnected();
+      this.invalidateConnection();
       return;
     }
     if (!isAddressResult(addresses)) {
@@ -94,8 +95,8 @@ export class NoirZcashWalletAdapter extends BaseZcashWalletAdapter {
       return;
     }
 
-    const fallback = normalizeConnection(addresses);
-    void this.refreshConnection(fallback);
+    if (!this.isConnected) return;
+    void this.refreshConnection(++this.connectionRevision);
   };
 
   private readonly handleChainChanged = (...args: unknown[]): void => {
@@ -105,7 +106,7 @@ export class NoirZcashWalletAdapter extends BaseZcashWalletAdapter {
   };
 
   private readonly handleProviderDisconnect = (): void => {
-    this.setDisconnected();
+    this.invalidateConnection();
   };
 
   constructor(options: NoirZcashWalletAdapterOptions = {}) {
@@ -141,10 +142,12 @@ export class NoirZcashWalletAdapter extends BaseZcashWalletAdapter {
 
   async connect(options: ConnectOptions = {}): Promise<ZcashConnection> {
     const provider = await this.requireProvider();
+    const revision = ++this.connectionRevision;
     try {
       const raw = await provider.request<RawZcashConnectResult | null>({
         method: options.silent ? 'zcash_getAccounts' : 'zcash_requestAccounts',
       });
+      if (revision !== this.connectionRevision) throw new WalletNotConnectedError();
       if (!raw) throw new WalletNotConnectedError();
 
       const connection = normalizeConnection(raw);
@@ -153,8 +156,14 @@ export class NoirZcashWalletAdapter extends BaseZcashWalletAdapter {
       return connection;
     } catch (error) {
       const normalized = normalizeProviderError(error, 'Failed to connect Noir Wallet');
-      if (normalized instanceof WalletNotConnectedError) {
-        this.setDisconnected();
+      if (revision !== this.connectionRevision) {
+        throw normalized;
+      }
+      if (normalized instanceof WalletProviderError && normalized.providerCode === 4100) {
+        this.invalidateConnection();
+        this.reportError(normalized);
+      } else if (normalized instanceof WalletNotConnectedError) {
+        this.invalidateConnection();
       } else if (this.isConnected) {
         this.reportError(normalized);
       } else {
@@ -165,10 +174,9 @@ export class NoirZcashWalletAdapter extends BaseZcashWalletAdapter {
   }
 
   async disconnect(): Promise<void> {
-    if (!this.provider) {
-      this.setDisconnected();
-      return;
-    }
+    this.unbindProviderEvents();
+    this.invalidateConnection();
+    if (!this.provider) return;
 
     try {
       if (this.provider.disconnect) {
@@ -180,14 +188,13 @@ export class NoirZcashWalletAdapter extends BaseZcashWalletAdapter {
       const normalized = normalizeProviderError(error, 'Failed to disconnect Noir Wallet');
       this.reportError(normalized);
       throw normalized;
-    } finally {
-      this.unbindProviderEvents();
-      this.setDisconnected();
     }
   }
 
   async getAccounts(): Promise<ZcashConnection | null> {
+    const revision = this.connectionRevision;
     const raw = await this.request<RawZcashConnectResult | null>('zcash_getAccounts');
+    if (!raw && revision === this.connectionRevision) this.invalidateConnection();
     return raw ? normalizeConnection(raw) : null;
   }
 
@@ -225,8 +232,7 @@ export class NoirZcashWalletAdapter extends BaseZcashWalletAdapter {
   async getPublicKey(
     options: ZcashSignMessageOptions = {},
   ): Promise<ZcashPublicKey | null> {
-    const provider = await this.requireProvider();
-    return this.requestPublicKey(provider, options);
+    return this.requestPublicKey(options);
   }
 
   async signMessage(
@@ -308,6 +314,7 @@ export class NoirZcashWalletAdapter extends BaseZcashWalletAdapter {
 
   private async request<T>(method: string, params?: readonly unknown[]): Promise<T> {
     const provider = await this.requireProvider();
+    const revision = this.connectionRevision;
     try {
       return await provider.request<T>({
         method,
@@ -315,20 +322,22 @@ export class NoirZcashWalletAdapter extends BaseZcashWalletAdapter {
       });
     } catch (error) {
       const normalized = normalizeProviderError(error, `Noir Wallet request failed: ${method}`);
+      if (revision === this.connectionRevision &&
+          normalized instanceof WalletProviderError && normalized.providerCode === 4100) {
+        this.invalidateConnection();
+      }
       this.reportError(normalized);
       throw normalized;
     }
   }
 
   private async requestPublicKey(
-    provider: NoirZcashProvider,
     options: ZcashSignMessageOptions,
   ): Promise<ZcashPublicKey | null> {
     const signingMode = options.signingMode ?? 'current';
-    const result = await provider.request<RawPublicKey | null>({
-      method: 'zcash_getPublicKey',
-      params: [{ signingMode }],
-    });
+    const result = await this.request<RawPublicKey | null>(
+      'zcash_getPublicKey', [{ signingMode }],
+    );
     if (!result) return null;
     return {
       publicKey: result.pubkey,
@@ -354,18 +363,26 @@ export class NoirZcashWalletAdapter extends BaseZcashWalletAdapter {
     this.listenersBound = false;
   }
 
-  private async refreshConnection(fallback: ZcashConnection): Promise<void> {
+  private invalidateConnection(): void {
+    this.connectionRevision++;
+    this.setDisconnected();
+  }
+
+  private async refreshConnection(revision: number): Promise<void> {
     if (!this.provider) return;
     try {
-      const raw = await this.provider.request<RawZcashConnectResult | null>({
-        method: 'zcash_getAccounts',
-      });
-      const connection = raw ? normalizeConnection(raw) : fallback;
-      const key = await this.requestPublicKey(this.provider, { signingMode: 'current' });
+      const raw = await this.request<RawZcashConnectResult | null>('zcash_getAccounts');
+      if (revision !== this.connectionRevision) return;
+      if (!raw) {
+        this.invalidateConnection();
+        return;
+      }
+      const connection = normalizeConnection(raw);
+      const key = await this.requestPublicKey({ signingMode: 'current' });
+      if (revision !== this.connectionRevision) return;
       this.setAccountChanged(connection, key?.publicKey ?? null);
-    } catch (error) {
-      const normalized = normalizeProviderError(error, 'Failed to refresh Zcash account');
-      this.reportError(normalized);
+    } catch {
+      // request() already reports the error and invalidates revoked authorization.
     }
   }
 }

@@ -83,7 +83,7 @@ WC-08 Reject a Transfer and Test Insufficient Funds
 
 Action: reject a valid transfer in the wallet. Separately, request an amount exceeding the selected funding pool's available balance.
 
-Pass: both return catchable errors, without a successful txid, a corresponding outgoing transfer, or a silent funding-source change. Rejection and insufficient funds do not clear a valid connection; later operations can be retried. Verify every required method-error code in Section 5 of the wallet guide: 5000 maps to user rejection, 4200 to unsupported method, -32602 to invalid input; 4100, -32000, and -32603 remain provider errors with providerCode preserved. Only explicit revocation/network events clear the connection.
+Pass: both return catchable errors, without a successful txid, a corresponding outgoing transfer, or a silent funding-source change. Rejection and insufficient funds do not clear a valid connection; later operations can be retried. Verify every required method-error code in Section 5 of the wallet guide: 5000 maps to user rejection, 4200 to unsupported method, -32602 to invalid input; 4100, -32000, and -32603 remain provider errors with providerCode preserved. A 4100 response immediately clears the local connection, addresses, and identity, even if relay cleanup is pending or fails. A subsequent silent connect must not restore the unauthorized session; a fresh approval can reconnect. Explicit revocation/network events also clear the connection. Verify that a late error from an old session cannot clear a newly approved session.
 
 WC-09 Invalid Inputs and Unsupported Capabilities
 

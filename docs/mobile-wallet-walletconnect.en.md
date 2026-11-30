@@ -433,13 +433,13 @@ For method requests, wallets MUST return a JSON-RPC 2.0 error with an integer `c
 | Scenario | Required code | DApp adapter result |
 | --- | --- | --- |
 | User rejects an authorized method request | `5000` | `UserRejectedError` (`USER_REJECTED`); original error in `cause` |
-| Session/account is not authorized or request chain is outside session authorization | `4100` | `WalletProviderError`, `providerCode: 4100` |
+| Session/account is not authorized or request chain is outside session authorization | `4100` | `WalletProviderError`, `providerCode: 4100`; clears local connection and invalidates the session |
 | Method unsupported or not authorized | `4200` | `WalletMethodNotSupportedError` (`UNSUPPORTED_METHOD`) |
 | Invalid parameters, including unsupported parameter values or conflicting fields | `-32602` | `WalletInvalidInputError` (`INVALID_INPUT`); original error in `cause` |
 | Insufficient funds, proof generation failure, or broadcast failure | `-32000` | `WalletProviderError`, `providerCode: -32000`; message identifies the failure |
 | Unclassified internal wallet failure | `-32603` | `WalletProviderError`, `providerCode: -32603` |
 
-These are required application conventions for this revision, not recommendations. A wallet MUST NOT report technical failures as user rejection, fabricate a successful result, or leave a request unanswered. Request errors do not by themselves disconnect an otherwise valid session. Unknown codes remain `WalletProviderError` with the numeric `providerCode`; this preserves diagnostics and does not make a nonconforming wallet compliant. The adapter also recognizes legacy `4001` as rejection and `-32601` as unsupported method, but wallets implementing this revision MUST use the codes above.
+These are required application conventions for this revision, not recommendations. A wallet MUST NOT report technical failures as user rejection, fabricate a successful result, or leave a request unanswered. A `4100` response invalidates the active session locally before the error is reported; relay cleanup runs separately. A cached unauthorized session cannot be silently restored: the application must obtain a new session approval. Other request errors do not by themselves disconnect an otherwise valid session. Unknown codes remain `WalletProviderError` with the numeric `providerCode`; this preserves diagnostics and does not make a nonconforming wallet compliant. The adapter also recognizes legacy `4001` as rejection and `-32601` as unsupported method, but wallets implementing this revision MUST use the codes above.
 
 Proposal rejection and session lifecycle errors use the selected WalletConnect SDK's standard reasons; they are separate from this method-request error table. Reject proposals with unsupported required chains, methods, or events.
 
