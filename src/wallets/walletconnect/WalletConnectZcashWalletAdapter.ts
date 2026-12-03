@@ -147,7 +147,7 @@ const WALLETCONNECT_ICON =
 
 export class WalletConnectZcashWalletAdapter extends BaseZcashWalletAdapter {
   readonly name = 'noir-zcash-walletconnect';
-  readonly displayName = 'Noir Wallet (WalletConnect)';
+  readonly displayName = 'Zcash QR Wallet Adapter';
   readonly icon = WALLETCONNECT_ICON;
   readonly url = 'https://zknoir.com';
   readonly supportedChains = ['zcash:mainnet'] as const;

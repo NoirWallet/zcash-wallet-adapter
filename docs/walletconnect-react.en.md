@@ -48,7 +48,7 @@ export function App() {
 }
 ```
 
-The user chooses `Noir Wallet (WalletConnect)`, scans the QR code with a compatible wallet, and approves the session. That label identifies the transport, not a wallet catalog or a guarantee that a particular mobile wallet supports the protocol. On the same phone, the selector also offers the complete pairing URI; wallet-specific deep links require application-specific integration. `autoConnect` restores an approved compatible session without showing a new QR code. The built-in selector handles connecting, so the panel below does not need another Connect button.
+The user chooses `Zcash QR Wallet Adapter`, scans the QR code with a compatible wallet, and approves the session. That label identifies the transport, not a wallet catalog or a guarantee that a particular mobile wallet supports the protocol. On the same phone, the selector also offers the complete pairing URI; wallet-specific deep links require application-specific integration. `autoConnect` restores an approved compatible session without showing a new QR code. The built-in selector handles connecting, so the panel below does not need another Connect button.
 
 ```tsx
 // WalletPanel.tsx (client component)

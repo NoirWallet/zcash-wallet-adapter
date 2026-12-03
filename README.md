@@ -444,7 +444,7 @@ export function App() {
 
 Keep the `adapters` array stable by declaring it outside the component or by
 creating it with `useMemo`. The selector shows one
-`Noir Wallet (WalletConnect)` transport entry; SignClient does not provide a
+`Zcash QR Wallet Adapter` transport entry; SignClient does not provide a
 wallet catalog. The built-in selector renders the pairing QR code automatically.
 Applications using the headless provider must render the URI from the adapter's
 `displayUri` event or `onDisplayUri` callback.

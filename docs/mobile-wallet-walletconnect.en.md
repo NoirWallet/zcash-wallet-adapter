@@ -482,7 +482,7 @@ const txid = await wallet.signAndSendTransaction({
 
 `renderPairingQr` is a placeholder function implemented by the DApp. Production applications should bind actions to separate buttons, handle errors, and display approval and transaction states. React applications can use `WalletProvider` and `useWallet()`; the built-in wallet selector renders the QR code. See the [README](../README.md#walletconnect).
 
-The adapter currently displays `Noir Wallet (WalletConnect)`, but transport compatibility depends on the namespace and methods, not the peer wallet's brand. Showing Zodl branding or a button that opens its mobile App requires additional DApp UI and wallet-link configuration; implementing wallet RPC does not add those features automatically.
+The adapter currently displays `Zcash QR Wallet Adapter`, but transport compatibility depends on the namespace and methods, not the peer wallet's brand. Showing Zodl branding or a button that opens its mobile App requires additional DApp UI and wallet-link configuration; implementing wallet RPC does not add those features automatically.
 
 ## 8. Integration and Acceptance Checklist
 
