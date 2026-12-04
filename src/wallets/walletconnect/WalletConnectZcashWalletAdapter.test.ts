@@ -380,15 +380,13 @@ describe('WalletConnectZcashWalletAdapter', () => {
     expect(adapter.isConnected).toBe(true);
   });
 
-  it('uses the official WalletConnect icon', () => {
+  it('provides the QR wallet icon as an embedded JPEG', () => {
     const adapter = new WalletConnectZcashWalletAdapter({
       projectId: 'project-id',
       client: new MockSignClient(),
     });
 
-    expect(adapter.icon).toBe(
-      'https://raw.githubusercontent.com/WalletConnect/walletconnect-assets/master/Icon/Blue%20(Default)/Icon.png',
-    );
+    expect(adapter.icon).toMatch(/^data:image\/jpeg;base64,/);
   });
 
   it('parses both shielded and transparent accounts from a WalletConnect session', async () => {

@@ -16,6 +16,7 @@ import {
   type ZcashSignMessageOptions,
   type ZcashSignMessageResult,
 } from '../../core/index.js';
+import { ZCASH_QR_WALLET_ICON } from './icon.js';
 
 export const ZCASH_WALLETCONNECT_CHAIN_ID =
   'bip122:00040fe8ec8471911baa1db1266ea15d' as const;
@@ -142,13 +143,10 @@ interface WalletConnectSignMessageResult {
   originAddress?: string;
 }
 
-const WALLETCONNECT_ICON =
-  'https://raw.githubusercontent.com/WalletConnect/walletconnect-assets/master/Icon/Blue%20(Default)/Icon.png';
-
 export class WalletConnectZcashWalletAdapter extends BaseZcashWalletAdapter {
   readonly name = 'noir-zcash-walletconnect';
   readonly displayName = 'Zcash QR Wallet Adapter';
-  readonly icon = WALLETCONNECT_ICON;
+  readonly icon = ZCASH_QR_WALLET_ICON;
   readonly url = 'https://zknoir.com';
   readonly supportedChains = ['zcash:mainnet'] as const;
 

@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@rhea-finance/crosschain-sdk':
-        specifier: 0.1.8
-        version: 0.1.8(@types/react@19.2.17)(bufferutil@4.1.0)(fastestsmallesttextencoderdecoder@1.0.22)(react-dom@18.2.0(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@4.4.3)
+        specifier: 0.1.9
+        version: 0.1.9(@types/react@19.2.17)(bufferutil@4.1.0)(fastestsmallesttextencoderdecoder@1.0.22)(react-dom@18.2.0(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@4.4.3)
       '@walletconnect/sign-client':
         specifier: ^2.24.0
         version: 2.25.0(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@4.4.3)
@@ -459,8 +459,8 @@ packages:
     resolution: {integrity: sha512-CjHD2TxMJHVQpvgWrmhwnFSgQeHXjbvKAsGgRNBs/OsJ//VWY6BrktkiXDng7pPKKunnl98ah/U+Z6HzKWJJug==}
     engines: {node: '>=20'}
 
-  '@rhea-finance/cross-chain-aggregation-dex@2.1.10':
-    resolution: {integrity: sha512-VP2Z7mGXU07bdPNCHA8aco5r8BzPysvDnIsApEIzYMIGbTopmFq2SRbjBX4t+oeyOLdcRkB6C0plK+OKNwL7GA==}
+  '@rhea-finance/cross-chain-aggregation-dex@2.1.11':
+    resolution: {integrity: sha512-vSHz3JxI3B+20pcaGdUBFnze56UdJMwgHYjYPZFajnkZpkjZHirbsEuYhmkQs5xow4MtDHPTow8A2Y6RFq4aPQ==}
     engines: {node: '>=16.0.0'}
 
   '@rhea-finance/cross-chain-sdk@0.1.20':
@@ -470,8 +470,8 @@ packages:
     resolution: {integrity: sha512-n3EPqZ3ITC1UiFG8akQw1fpZNVVco84wMqglZszqt0ZTCNwzjSnVknbRwF/OqYH9XDS7/ghP7wN2IfkD6TvpCA==}
     engines: {node: '>=18'}
 
-  '@rhea-finance/crosschain-sdk@0.1.8':
-    resolution: {integrity: sha512-Q8heslFo7Y0llGw29/NZlrTIbDVi8Ao1fdoLsuKmkfKrpZRDB3NS6238XwlgCt7JunLxfS1fbFAiMMgC6lSKig==}
+  '@rhea-finance/crosschain-sdk@0.1.9':
+    resolution: {integrity: sha512-uIMe27gQOiYJHpl8qchN3Ri6SlNPzdcEVjwTPR8h6IRkSWploMHTaGNmRpJlUjZd5TGfGBRWLYEIr4HR56ncjA==}
     engines: {node: '>=18'}
 
   '@rollup/rollup-android-arm-eabi@4.62.3':
@@ -508,66 +508,79 @@ packages:
     resolution: {integrity: sha512-ggXnsTAEzNQx74XpunRsiZ9aBZDsI7XIa0hm2nzR9f4WzH5/f/d73ZSDaC5ejJ8YLY4NW+V3wr0tjOaeCq8hqA==}
     cpu: [arm]
     os: [linux]
+    libc: [glibc]
 
   '@rollup/rollup-linux-arm-musleabihf@4.62.3':
     resolution: {integrity: sha512-2vng+FlzNUhKZxtej3IUqJgbZoQk2M/dwQM20+ULV0R/E/8tr9/P6uEf2iiGIk4HL0zMKh5Jry7mUHdUOvyGgA==}
     cpu: [arm]
     os: [linux]
+    libc: [musl]
 
   '@rollup/rollup-linux-arm64-gnu@4.62.3':
     resolution: {integrity: sha512-LLLFZKt4/Nraf9rxDkhiU8QVgLF4WmCkfr0L4fj0fPfIZFBib0DeiFk1hhaYKd03LFAFJcxHslhDFlNJLylf5Q==}
     cpu: [arm64]
     os: [linux]
+    libc: [glibc]
 
   '@rollup/rollup-linux-arm64-musl@4.62.3':
     resolution: {integrity: sha512-WJkdQCvS9sWNOUBJZfQRKpZGFBztRzcowI+nndmflKgU4XY+3a420FgTOSKTsVqJbnzSxeT4vaJalpOaPo2YCQ==}
     cpu: [arm64]
     os: [linux]
+    libc: [musl]
 
   '@rollup/rollup-linux-loong64-gnu@4.62.3':
     resolution: {integrity: sha512-PwHXCCS2n64/1Ot6rP1YEYA02MGYBcQlr8CSZZyrUG2O7NH6NklYmvr9v3Jy+5e/eDeNchc/ukmKJi9LuflMIQ==}
     cpu: [loong64]
     os: [linux]
+    libc: [glibc]
 
   '@rollup/rollup-linux-loong64-musl@4.62.3':
     resolution: {integrity: sha512-vUjxINQu3RC8NZS3ykk1gN65gIz8pAopOq2HXuZhiIxHdx7TFvDG+jgrdSgInu1Eza4/Rfi2VzZgyIgEH4WOaw==}
     cpu: [loong64]
     os: [linux]
+    libc: [musl]
 
   '@rollup/rollup-linux-ppc64-gnu@4.62.3':
     resolution: {integrity: sha512-wzko4aJ13+0G3kGnviCg5gnXFKd40izKsrf2uOw12US4XqprkDrmwOpeW14aSNa37V8bfPcz5Fkob6LZ3BAPmA==}
     cpu: [ppc64]
     os: [linux]
+    libc: [glibc]
 
   '@rollup/rollup-linux-ppc64-musl@4.62.3':
     resolution: {integrity: sha512-8120ue0JUMSwy11stlwnfdX3pPd+WZYGCDBwEHWtIHi6pOpZmsEF5QKB7a/UN+XFdqvobxz98kv8RTqikyCEBw==}
     cpu: [ppc64]
     os: [linux]
+    libc: [musl]
 
   '@rollup/rollup-linux-riscv64-gnu@4.62.3':
     resolution: {integrity: sha512-XLFHnR3tXMjbOCh2vtVJHmxt+995uJsTERQyseFDRA0xxMxyTZPLa3OIUlyFaO4mF/Lu0FjmWHCuPXJT1n/IOg==}
     cpu: [riscv64]
     os: [linux]
+    libc: [glibc]
 
   '@rollup/rollup-linux-riscv64-musl@4.62.3':
     resolution: {integrity: sha512-se6yXvNGMIl0f+RQzyh7XAmia8/9kplQx424wnG2w0C1oi6XgO6Y8otKhdXFHbHs88Ihavzmvh1NWjuovE76BQ==}
     cpu: [riscv64]
     os: [linux]
+    libc: [musl]
 
   '@rollup/rollup-linux-s390x-gnu@4.62.3':
     resolution: {integrity: sha512-gNoxRefktVIiGflpONuxWWXZAzIQG++z9qHO3xKwk4WdDMuQja3JHGfE1u0i3PfPDyvhypdk+WrgIJqLhGG7sg==}
     cpu: [s390x]
     os: [linux]
+    libc: [glibc]
 
   '@rollup/rollup-linux-x64-gnu@4.62.3':
     resolution: {integrity: sha512-V4KtWtQfAFMU7+9/A/VDps/VI8CHd3cYz0L8sgJzz8qK7eY7wI4ruFD82UYIYvW9Z4DtlTfhQcsl4XyPHW5uSg==}
     cpu: [x64]
     os: [linux]
+    libc: [glibc]
 
   '@rollup/rollup-linux-x64-musl@4.62.3':
     resolution: {integrity: sha512-LBx9LYXvj2CBkMkjLdNAWLwH0MLMin7do2VcVo9kVPibGLkY0BQQut2fv7NVqkXqZ/CrAu9LqDHVV1xHCMpCPw==}
     cpu: [x64]
     os: [linux]
+    libc: [musl]
 
   '@rollup/rollup-openbsd-x64@4.62.3':
     resolution: {integrity: sha512-ABVf3Q0RCu7NcyCCOZQI0pJ3GuSdfSl8EXcy88QtdceIMIoCUdfhsJChZ64L9zVM2aJHjde1Bhn5uqSRcX9ySA==}
@@ -2743,7 +2756,7 @@ snapshots:
       '@noble/hashes': 1.8.0
       '@scure/base': 1.2.6
 
-  '@rhea-finance/cross-chain-aggregation-dex@2.1.10':
+  '@rhea-finance/cross-chain-aggregation-dex@2.1.11':
     dependencies:
       '@noble/hashes': 1.8.0
       '@rhea-finance/confidential-swap': 0.4.1
@@ -2789,9 +2802,9 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  '@rhea-finance/crosschain-sdk@0.1.8(@types/react@19.2.17)(bufferutil@4.1.0)(fastestsmallesttextencoderdecoder@1.0.22)(react-dom@18.2.0(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@4.4.3)':
+  '@rhea-finance/crosschain-sdk@0.1.9(@types/react@19.2.17)(bufferutil@4.1.0)(fastestsmallesttextencoderdecoder@1.0.22)(react-dom@18.2.0(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@4.4.3)':
     dependencies:
-      '@rhea-finance/cross-chain-aggregation-dex': 2.1.10
+      '@rhea-finance/cross-chain-aggregation-dex': 2.1.11
       '@rhea-finance/cross-chain-sdk': 0.1.20(@types/react@19.2.17)(bufferutil@4.1.0)(fastestsmallesttextencoderdecoder@1.0.22)(react-dom@18.2.0(react@19.2.8))(react@19.2.8)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@4.4.3)
       '@rhea-finance/crosschain-perps-sdk': 0.1.2(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)
     transitivePeerDependencies:
