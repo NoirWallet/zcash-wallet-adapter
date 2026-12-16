@@ -2,6 +2,7 @@
 import '../../styles.css';
 
 import {
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -119,10 +120,10 @@ export interface WalletSelectorModalProps {
   open: boolean;
   onClose: () => void;
   /**
-   * Override the default connection action. This can be used when the
-   * application only wants the selected adapter without connecting yet.
+   * Override the default connection action. Forward the signal to connect
+   * when the callback starts a connection, and skip notifications if canceled.
    */
-  onSelect?: (adapter: ZcashWalletAdapter) => void | Promise<void>;
+  onSelect?: (adapter: ZcashWalletAdapter, signal: AbortSignal) => void | Promise<void>;
   labels?: Partial<WalletSelectorLabels>;
   className?: string;
   /**
@@ -152,23 +153,53 @@ export function WalletSelectorModal({
   const descriptionId = useId();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const qrCanvasRef = useRef<HTMLCanvasElement>(null);
+  const activeSelection = useRef<{
+    adapter: ZcashWalletAdapter;
+    controller: AbortController;
+    usesCustomSelection: boolean;
+  } | null>(null);
+
+  const cancelSelection = useCallback((): void => {
+    const selection = activeSelection.current;
+    activeSelection.current = null;
+    selection?.controller.abort();
+    // Existing callbacks may call connect(adapter.name) without forwarding a signal.
+    if (selection?.usesCustomSelection) selection.adapter.cancelConnect?.();
+  }, []);
+
+  const resetSelection = useCallback((): void => {
+    cancelSelection();
+    setConnectingName(null);
+    setPairingUri(null);
+    setPairingCopied(false);
+    setPairingError(null);
+  }, [cancelSelection]);
+
+  const closeModal = useCallback((): void => {
+    resetSelection();
+    onClose();
+  }, [onClose, resetSelection]);
 
   useEffect(() => {
-    const handleDisplayUri = (uri: string): void => {
-      setPairingUri(uri);
-      setPairingCopied(false);
-      setPairingError(null);
-    };
-
-    for (const adapter of adapters) {
+    const subscriptions = adapters.map((adapter) => {
+      const handleDisplayUri = (uri: string): void => {
+        if (activeSelection.current?.adapter !== adapter) return;
+        setPairingUri(uri);
+        setPairingCopied(false);
+        setPairingError(null);
+      };
       adapter.on('displayUri', handleDisplayUri);
-    }
+      return () => adapter.off('displayUri', handleDisplayUri);
+    });
     return () => {
-      for (const adapter of adapters) {
-        adapter.off('displayUri', handleDisplayUri);
-      }
+      for (const unsubscribe of subscriptions) unsubscribe();
     };
   }, [adapters]);
+
+  useEffect(() => {
+    if (!open) resetSelection();
+    return cancelSelection;
+  }, [cancelSelection, open, resetSelection]);
 
   useEffect(() => {
     if (!pairingUri || !qrCanvasRef.current) return;
@@ -195,39 +226,36 @@ export function WalletSelectorModal({
     closeButtonRef.current?.focus();
 
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        setPairingUri(null);
-        onClose();
-      }
+      if (event.key === 'Escape') closeModal();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, open]);
+  }, [closeModal, open]);
 
   if (!open) return null;
-
-  const closeModal = (): void => {
-    setPairingUri(null);
-    onClose();
-  };
 
   const handleBackdropClick = (event: MouseEvent<HTMLDivElement>): void => {
     if (event.target === event.currentTarget) closeModal();
   };
 
   const handleSelect = async (adapter: ZcashWalletAdapter): Promise<void> => {
-    if (connectingName) return;
+    if (activeSelection.current) return;
+    const selection = { adapter, controller: new AbortController(), usesCustomSelection: Boolean(onSelect) };
+    activeSelection.current = selection;
     setConnectingName(adapter.name);
     setError(null);
     setPairingUri(null);
     try {
       if (onSelect) {
-        await onSelect(adapter);
+        await onSelect(adapter, selection.controller.signal);
       } else {
-        await connect(adapter.name);
+        await connect(adapter.name, selection.controller.signal);
       }
+      if (activeSelection.current !== selection) return;
+      activeSelection.current = null;
       closeModal();
     } catch (selectionError) {
+      if (activeSelection.current !== selection) return;
       setPairingUri(null);
       setError(
         selectionError instanceof Error
@@ -235,7 +263,10 @@ export function WalletSelectorModal({
           : 'Unable to connect to the selected wallet',
       );
     } finally {
-      setConnectingName(null);
+      if (activeSelection.current === selection) {
+        activeSelection.current = null;
+        setConnectingName(null);
+      }
     }
   };
 
@@ -381,7 +412,7 @@ export function WalletSelectorModal({
 
 export interface WalletSelectorProps {
   labels?: Partial<WalletSelectorLabels>;
-  onSelect?: (adapter: ZcashWalletAdapter) => void | Promise<void>;
+  onSelect?: WalletSelectorModalProps['onSelect'];
   className?: string;
   modalClassName?: string;
   disabled?: boolean;

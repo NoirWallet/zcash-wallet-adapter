@@ -119,20 +119,17 @@ Method failures follow the required [error contract](docs/mobile-wallet-walletco
 Both new and restored sessions require all four methods and the events
 `accountsChanged` and `chainChanged`. Incomplete older sessions must be
 reauthorized. Session accounts retain the existing `<chain ID>:<address>` format
-and support only mainnet `t1`/`t3`, `zs1`, or wallet-validated shielded `u1`
-addresses with a CAIP-10 address segment of 1–128 permitted characters. At most
-one distinct address per category is represented for one logical account.
-The adapter checks syntax and prefixes; the wallet verifies checksums, network,
-ownership, and actual UA receivers.
+and support mainnet `t1`/`t3`, `zs1`, and wallet-validated shielded `u1`
+addresses. At most one distinct address per category represents one logical
+account. The wallet verifies checksums, network, ownership, and UA receivers.
 
-Complete UAs longer than 128 characters are not supported as session accounts or
-`getAddress()` results in this revision. The existing `getAddress()` request `{}`
-and response `{ address, account?, type? }` are unchanged; the result must identify
-an address in the current selected set, not merely a session-authorized address.
-This limit does not apply to transfer recipients:
-`zcash_transfer.params.to` may be a longer valid mainnet UA supported by the wallet.
-No alternative session identity or forced transparent-address disclosure is
-defined. See the [address support matrix](https://github.com/NoirWallet/zcash-wallet-adapter/blob/main/docs/mobile-wallet-walletconnect.en.md#address-support-matrix) for session, getAddress, and transfer-recipient behavior. Native mobile implementations and real-wallet end-to-end acceptance
+The adapter accepts complete mainnet `u1` addresses longer than 128 characters
+in session accounts, account events, and `getAddress()`. Both WalletConnect peers
+must accept the address as a compatibility extension beyond CAIP-10's 128-character
+limit. `getAddress()` returns `{ address, account?, type? }` for an address in the
+current selected set. `zcash_transfer.params.to` can carry any complete recipient
+address supported by the wallet. See the [address support matrix](https://github.com/NoirWallet/zcash-wallet-adapter/blob/main/docs/mobile-wallet-walletconnect.en.md#address-support-matrix).
+Native mobile implementations and real-wallet end-to-end acceptance
 remain separate integration work; this revision does not assert a completed Zodl
 integration.
 

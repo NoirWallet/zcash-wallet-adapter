@@ -12,8 +12,7 @@ used under its [MIT license](LICENSE-MIT), reproduced with the upstream copyrigh
 notice. This license applies to the upstream fixture material only; it does not
 select a license for the adapter repository.
 
-Tests cover the adapter's 128-character session/getAddress limit and unchanged
-transfer-recipient forwarding. Receiver labels describe the upstream vectors;
-the adapter does not decode receivers, validate checksums, prove ownership, or
-broadcast transactions in these tests. Synthetic 128/129-character boundary
-fixtures in the test file remain separate from these real addresses.
+Tests cover session approval, restoration, address queries, account events, and
+recipient forwarding using the complete addresses. Receiver labels come from
+the upstream vectors. Wallet-side address decoding, checksum verification,
+ownership checks, and broadcasting require wallet integration tests.

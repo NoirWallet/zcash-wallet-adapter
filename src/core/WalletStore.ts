@@ -112,7 +112,8 @@ export class WalletStore extends TypedEventEmitter<WalletStoreEventMap> {
     this.publishSnapshot();
   }
 
-  async connect(walletName: string): Promise<ZcashWalletAdapter> {
+  async connect(walletName: string, signal?: AbortSignal): Promise<ZcashWalletAdapter> {
+    signal?.throwIfAborted();
     const adapter = this.adaptersByName.get(walletName);
     if (!adapter) throw new WalletNotFoundError(`Wallet "${walletName}" is not registered`);
 
@@ -123,11 +124,13 @@ export class WalletStore extends TypedEventEmitter<WalletStoreEventMap> {
       }
     }
 
+    signal?.throwIfAborted();
     if (this.current && this.current !== adapter && this.current.isConnected) {
       await this.current.disconnect();
     }
 
-    await adapter.connect();
+    signal?.throwIfAborted();
+    await adapter.connect(signal ? { signal } : undefined);
     this.current = adapter;
     this.storage?.setItem(this.storageKey, walletName);
     this.publishSnapshot();

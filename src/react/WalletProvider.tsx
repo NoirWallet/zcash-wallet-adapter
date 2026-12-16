@@ -24,7 +24,7 @@ export interface WalletProviderProps extends PropsWithChildren {
 }
 
 export interface WalletContextValue extends WalletStoreSnapshot {
-  connect(walletName: string): Promise<ZcashWalletAdapter>;
+  connect(walletName: string, signal?: AbortSignal): Promise<ZcashWalletAdapter>;
   disconnect(): Promise<void>;
   signMessage(
     message: string | Uint8Array,
@@ -64,7 +64,7 @@ export function WalletProvider({
   }, [adapters, autoConnect, store]);
 
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, () => serverSnapshot);
-  const connect = useCallback((name: string) => store.connect(name), [store]);
+  const connect = useCallback((name: string, signal?: AbortSignal) => store.connect(name, signal), [store]);
   const disconnect = useCallback(() => store.disconnect(), [store]);
   const signMessage = useCallback(
     (message: string | Uint8Array, options?: ZcashSignMessageOptions) =>

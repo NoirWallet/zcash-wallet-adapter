@@ -28,8 +28,8 @@ outside this implementation's scope.
 
 The existing [session contract](../mobile-wallet-walletconnect.en.md#3-session-protocol-and-compatibility)
 and [RPC contract](../mobile-wallet-walletconnect.en.md#5-zcash-rpc-contract)
-define the 2026-11-10 profile. Their MUST requirements describe interoperability
-with that implementation; they do not imply community ratification. This RFC
+document the adapter profile and its compatibility extensions. The published
+2026-11-10 reference profile is pinned to the source commit above. This RFC
 references those definitions rather than maintaining another copy of the method
 schemas, error codes, signature encoding, or event payloads.
 
@@ -72,27 +72,20 @@ release; they cannot modify the already published tarball.
 
 ## Unified Address compatibility
 
-The [address support matrix](../mobile-wallet-walletconnect.en.md#address-support-matrix)
-is the current compatibility boundary. Session account identifiers embed a
-payment address directly into CAIP-10, whose address segment is limited to
-128 characters. ZIP 316 does not impose that CAIP-10 limit on UAs. Some valid UAs
-fit; others cannot be represented by this session model.
+The published `0.2.5` reference adapter embedded the payment address directly
+in the CAIP-10 account identifier and enforced the 128-character address limit.
+The current adapter source accepts complete mainnet `u1` addresses beyond 128
+characters when the peer accepts this compatibility extension. For current
+behavior, see the [address support matrix](../mobile-wallet-walletconnect.en.md#address-support-matrix).
 
 The pinned [Zcash test vectors](../../src/wallets/walletconnect/__fixtures__/README.md)
 include single Sapling and Orchard UAs of 106 characters, transparent-plus-shielded
 UAs of 141, Sapling-plus-Orchard UAs of 178, and three-receiver UAs of 213. These
-are concrete examples, not fixed lengths for every future UA. The tests preserve
-the complete addresses: short examples work as session/getAddress values, long
-examples fail those paths, and transfer recipients are forwarded unchanged.
-This proves adapter boundaries, not checksum/receiver decoding or real payments.
+are concrete examples. Current Adapter tests preserve the complete addresses on
+approval, restoration, account events, address queries, and recipient forwarding.
 
-A wallet whose user authorizes only an address outside this profile cannot
-complete this account-authorization model. Truncating addresses, inventing hashes
-as accounts, extracting/disclosing transparent addresses without consent, or
-silently downgrading a requested funding pool are not compatible workarounds.
-
-Full UA support needs a separately specified design. Community review should
-resolve:
+Full UA support with strict CAIP-10 interoperability still needs a design.
+Community review should resolve the following questions.
 
 1. Whether session account identity and full receiving addresses should be
    distinct, and what valid chain-specific identity belongs in CAIP-10. A

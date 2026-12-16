@@ -115,6 +115,8 @@ export interface ConnectOptions {
    * a previously authorized site.
    */
   silent?: boolean;
+  /** Cancels a pending connection on adapters that support cancellation. */
+  signal?: AbortSignal;
 }
 
 export interface WalletAdapterEventMap {
@@ -162,6 +164,8 @@ export interface ZcashWalletAdapter {
 
   detect(): Promise<boolean>;
   connect(options?: ConnectOptions): Promise<ZcashConnection>;
+  /** Cancels a pending connection attempt without disconnecting an approved session. */
+  cancelConnect?(): void;
   disconnect(): Promise<void>;
   signMessage(
     message: string | Uint8Array,

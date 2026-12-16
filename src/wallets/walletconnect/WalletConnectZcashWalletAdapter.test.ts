@@ -1,5 +1,6 @@
 import {
   UserRejectedError,
+  WalletStore,
   WalletInvalidInputError,
   WalletMethodNotSupportedError,
   WalletNotConnectedError,
@@ -139,8 +140,8 @@ class MockSignClient implements WalletConnectSignClient {
 }
 
 describe('WalletConnectZcashWalletAdapter', () => {
-  it.each(unifiedAddresses.filter(({ length }) => length <= 128))(
-    'accepts the real $name UA ($length characters) on approval, getAddress, and restoration',
+  it.each(unifiedAddresses)(
+    'accepts the real $name UA ($length characters) on approval, account events, getAddress, and restoration',
     async ({ address, length }) => {
       expect(address).toHaveLength(length);
       const session = withAccounts([`${ZCASH_WALLETCONNECT_CHAIN_ID}:${address}`]);
@@ -150,6 +151,13 @@ describe('WalletConnectZcashWalletAdapter', () => {
       const adapter = new WalletConnectZcashWalletAdapter({ projectId: 'project-id', client });
       await expect(adapter.connect()).resolves.toMatchObject({ shielded: address });
       await expect(adapter.getAddress()).resolves.toEqual({ address, type: 'shielded' });
+      const onAccountChanged = vi.fn();
+      adapter.on('accountChanged', onAccountChanged);
+      client.emit('session_event', {
+        topic: session.topic,
+        params: { chainId: ZCASH_WALLETCONNECT_CHAIN_ID, event: { name: 'accountsChanged', data: address } },
+      });
+      expect(onAccountChanged).toHaveBeenCalledWith(expect.objectContaining({ shielded: address }));
 
       const restoringClient = new MockSignClient();
       restoringClient.sessions = [session];
@@ -160,31 +168,13 @@ describe('WalletConnectZcashWalletAdapter', () => {
   );
 
   it.each(unifiedAddresses.filter(({ length }) => length > 128))(
-    'rejects the real $name UA ($length characters) as a new or restored session account',
-    async ({ address, length }) => {
-      expect(address).toHaveLength(length);
-      const session = withAccounts([`${ZCASH_WALLETCONNECT_CHAIN_ID}:${address}`]);
-      const client = new MockSignClient();
-      client.approvedSession = session;
-      const adapter = new WalletConnectZcashWalletAdapter({ projectId: 'project-id', client });
-      await expect(adapter.connect()).rejects.toThrow('1–128 CAIP-10 characters');
-      expect(adapter.isConnected).toBe(false);
-
-      client.sessions = [session];
-      await expect(adapter.connect({ silent: true })).rejects.toBeInstanceOf(WalletNotConnectedError);
-      expect(adapter.isConnected).toBe(false);
-      expect(client.connect).toHaveBeenCalledOnce();
-    },
-  );
-
-  it.each(unifiedAddresses.filter(({ length }) => length > 128))(
-    'rejects the real $name long UA as a getAddress response without fabricating a replacement',
+    'rejects the real $name long UA as a getAddress response when it was not authorized',
     async ({ address }) => {
       const client = new MockSignClient();
       const adapter = new WalletConnectZcashWalletAdapter({ projectId: 'project-id', client });
       await adapter.connect();
       client.addressResponse = { address, type: 'shielded' };
-      await expect(adapter.getAddress()).rejects.toThrow('1–128 CAIP-10 characters');
+      await expect(adapter.getAddress()).rejects.toThrow('inconsistent with the current authorized addresses');
       expect(adapter.transparentAddress).toBe(transparentAddress);
       expect(adapter.isConnected).toBe(true);
     },
@@ -450,6 +440,75 @@ describe('WalletConnectZcashWalletAdapter', () => {
     expect(adapter.isConnected).toBe(true);
   });
 
+  it.each([
+    { source: 'a selector signal', forwardsSignal: true },
+    { source: 'a custom selector without a signal', forwardsSignal: false },
+  ])('starts a new pairing immediately after cancellation from $source and discards a late approval', async ({ forwardsSignal }) => {
+    const client = new MockSignClient();
+    const oldApproval = deferred<WalletConnectSession>();
+    const oldPairingDisplayed = deferred<void>();
+    const newPairingDisplayed = deferred<void>();
+    const newApproval = deferred<WalletConnectSession>();
+    client.connect
+      .mockResolvedValueOnce({ uri: 'wc:old-pairing@2', approval: () => oldApproval.promise })
+      .mockResolvedValueOnce({ uri: 'wc:new-pairing@2', approval: () => newApproval.promise });
+    const adapter = new WalletConnectZcashWalletAdapter({
+      projectId: 'project-id',
+      client,
+      onDisplayUri: vi.fn()
+        .mockImplementationOnce(() => oldPairingDisplayed.resolve())
+        .mockImplementationOnce(() => newPairingDisplayed.resolve()),
+    });
+    const store = new WalletStore({ storage: null });
+    store.registerAdapter(adapter);
+    const controller = new AbortController();
+    const first = store.connect(adapter.name, forwardsSignal ? controller.signal : undefined);
+    const canceled = expect(first).rejects.toMatchObject({ name: 'AbortError' });
+    await oldPairingDisplayed.promise;
+
+    if (forwardsSignal) controller.abort();
+    else adapter.cancelConnect();
+    const lateSession = { ...createSession('old-session'), pairingTopic: 'old-pairing' };
+    // SignClient can expose the session in its cache before calling the approval resolver.
+    client.sessions = [lateSession];
+    const second = store.connect(adapter.name);
+    await canceled;
+    await newPairingDisplayed.promise;
+    expect(store.currentAdapter).toBeNull();
+
+    oldApproval.resolve(lateSession);
+    await vi.waitFor(() => expect(client.disconnect).toHaveBeenCalledWith({
+      topic: 'old-session',
+      reason: { code: 6000, message: 'WalletConnect pairing canceled' },
+    }));
+    expect(store.currentAdapter).toBeNull();
+    newApproval.resolve(createSession('new-session'));
+    await expect(second).resolves.toBe(adapter);
+    expect(store.currentAdapter).toBe(adapter);
+    await expect(adapter.getAddress()).resolves.toMatchObject({ address: transparentAddress });
+    expect(client.requests.at(-1)?.topic).toBe('new-session');
+  });
+
+  it('suppresses a pairing URI that arrives after cancellation', async () => {
+    const client = new MockSignClient();
+    const proposal = deferred<Awaited<ReturnType<typeof client.connect>>>();
+    client.connect.mockReturnValueOnce(proposal.promise);
+    const adapter = new WalletConnectZcashWalletAdapter({ projectId: 'project-id', client });
+    const displayUri = vi.fn();
+    adapter.on('displayUri', displayUri);
+    const controller = new AbortController();
+    const first = adapter.connect({ signal: controller.signal });
+    const canceled = expect(first).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(client.connect).toHaveBeenCalledOnce());
+    controller.abort();
+
+    const second = adapter.connect();
+    proposal.resolve({ uri: 'wc:old-pairing@2', approval: async () => createSession('old-session') });
+    await canceled;
+    await second;
+    expect(displayUri.mock.calls).toEqual([['wc:pairing-uri']]);
+  });
+
   it('restores a compatible session silently without creating a pairing', async () => {
     const client = new MockSignClient();
     client.sessions = [createSession('restored-topic')];
@@ -538,7 +597,9 @@ describe('WalletConnectZcashWalletAdapter', () => {
   const invalidAccountSets = [
     { name: 'empty account list', accounts: [] },
     { name: 'empty address', accounts: [`${ZCASH_WALLETCONNECT_CHAIN_ID}:`] },
-    { name: 'address above the CAIP-10 limit', accounts: [`${ZCASH_WALLETCONNECT_CHAIN_ID}:u1${'a'.repeat(127)}`] },
+    { name: 'overlength transparent address', accounts: [`${ZCASH_WALLETCONNECT_CHAIN_ID}:t1${'a'.repeat(127)}`] },
+    { name: 'overlength Sapling address', accounts: [`${ZCASH_WALLETCONNECT_CHAIN_ID}:zs1${'a'.repeat(126)}`] },
+    { name: 'overlength UA with an invalid Bech32 character', accounts: [`${ZCASH_WALLETCONNECT_CHAIN_ID}:u1${'a'.repeat(126)}b`] },
     { name: 'wrong chain', accounts: ['bip122:other-chain:t1OtherAddress'] },
     { name: 'mixed chains', accounts: [account, 'bip122:other-chain:t1OtherAddress'] },
     { name: 'testnet transparent address', accounts: [`${ZCASH_WALLETCONNECT_CHAIN_ID}:tmTestnetAddress`] },
@@ -636,7 +697,6 @@ describe('WalletConnectZcashWalletAdapter', () => {
     { name: 'missing result', result: null },
     { name: 'empty address', result: { address: '' } },
     { name: 'non-string address', result: { address: 7 } },
-    { name: 'long UA', result: { address: `u1${'a'.repeat(127)}` } },
     { name: 'testnet address', result: { address: 'tmTestnetAddress' } },
     { name: 'unauthorized address', result: { address: 't1OtherAddress' } },
     { name: 'account mismatch', result: { address: transparentAddress, account: `${ZCASH_WALLETCONNECT_CHAIN_ID}:t1OtherAddress` } },

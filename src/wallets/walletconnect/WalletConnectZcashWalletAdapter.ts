@@ -23,6 +23,7 @@ export const ZCASH_WALLETCONNECT_CHAIN_ID =
 
 /** Documentation revision of this application's RPC convention, not a wire handshake. */
 export const ZCASH_WALLETCONNECT_PROTOCOL_REVISION = '2026-11-10' as const;
+/** CAIP-10 address limit. The adapter accepts long mainnet u1 addresses as an extension. */
 export const ZCASH_WALLETCONNECT_ACCOUNT_ADDRESS_MAX_LENGTH = 128;
 
 export const ZCASH_WALLETCONNECT_METHODS = [
@@ -53,6 +54,7 @@ export interface WalletConnectNamespace {
 
 export interface WalletConnectSession {
   topic: string;
+  pairingTopic?: string;
   namespaces: Record<string, WalletConnectNamespace>;
   peer?: {
     publicKey?: string;
@@ -160,9 +162,13 @@ export class WalletConnectZcashWalletAdapter extends BaseZcashWalletAdapter {
   private client: WalletConnectSignClient | null;
   private session: WalletConnectSession | null = null;
   private initializationPromise: Promise<WalletConnectSignClient> | null = null;
-  private connectPromise: Promise<ZcashConnection> | null = null;
+  private connectionAttempt: {
+    controller: AbortController;
+    promise: Promise<ZcashConnection>;
+  } | null = null;
   private listenersBound = false;
   private readonly unauthorizedSessionTopics = new Set<string>();
+  private readonly canceledPairingTopics = new Set<string>();
 
   private readonly handleSessionDelete = (event: WalletConnectEventPayload): void => {
     if (event.topic === this.session?.topic) {
@@ -233,13 +239,36 @@ export class WalletConnectZcashWalletAdapter extends BaseZcashWalletAdapter {
   }
 
   async connect(options: ConnectOptions = {}): Promise<ZcashConnection> {
+    const { signal } = options;
+    signal?.throwIfAborted();
     if (this.isConnected && this.connection) return this.connection;
-    if (this.connectPromise) return this.connectPromise;
+    if (this.connectionAttempt) return this.connectionAttempt.promise;
 
-    this.connectPromise = this.performConnect(options).finally(() => {
-      this.connectPromise = null;
+    const controller = new AbortController();
+    const cancelFromCaller = (): void => controller.abort(signal?.reason);
+    const clearAttempt = (): void => {
+      if (this.connectionAttempt?.controller === controller) this.connectionAttempt = null;
+    };
+    const operation = this.performConnect({ ...options, signal: controller.signal });
+    let rejectCanceled!: (reason: unknown) => void;
+    const canceled = new Promise<never>((_, reject) => { rejectCanceled = reject; });
+    const abortAttempt = (): void => {
+      clearAttempt();
+      rejectCanceled(controller.signal.reason);
+    };
+    controller.signal.addEventListener('abort', abortAttempt, { once: true });
+    signal?.addEventListener('abort', cancelFromCaller, { once: true });
+    const promise = Promise.race([operation, canceled]).finally(() => {
+      controller.signal.removeEventListener('abort', abortAttempt);
+      signal?.removeEventListener('abort', cancelFromCaller);
+      clearAttempt();
     });
-    return this.connectPromise;
+    this.connectionAttempt = { controller, promise };
+    return promise;
+  }
+
+  cancelConnect(): void {
+    this.connectionAttempt?.controller.abort();
   }
 
   async disconnect(): Promise<void> {
@@ -390,9 +419,13 @@ export class WalletConnectZcashWalletAdapter extends BaseZcashWalletAdapter {
   }
 
   private async performConnect(options: ConnectOptions): Promise<ZcashConnection> {
+    const { signal } = options;
     const client = await this.requireClient();
+    signal?.throwIfAborted();
     const restored = client.session.getAll().find((session) =>
-      !this.unauthorizedSessionTopics.has(session.topic) && isCompatibleSession(session),
+      !this.unauthorizedSessionTopics.has(session.topic) &&
+      !this.canceledPairingTopics.has(session.pairingTopic ?? '') &&
+      isCompatibleSession(session),
     );
 
     if (restored) return this.useSession(restored);
@@ -411,25 +444,47 @@ export class WalletConnectZcashWalletAdapter extends BaseZcashWalletAdapter {
         },
       });
 
-      if (uri) {
-        this.emit('displayUri', uri);
-        await this.onDisplayUri?.(uri);
-      }
-
-      const approved = await approval();
-      try {
-        return this.useSession(approved);
-      } catch (error) {
-        // Do not leave an invalid fresh approval available for later restoration.
-        if (isObject(approved) && typeof approved.topic === 'string' && approved.topic) {
+      const pairingTopic = uri?.match(/^wc:([^@]+)@/)?.[1];
+      const approvalPromise = approval();
+      const discardApproval = (): void => {
+        // SignClient can store a settled session before resolving approval().
+        if (pairingTopic) this.canceledPairingTopics.add(pairingTopic);
+        void approvalPromise.then(async (session) => {
+          this.unauthorizedSessionTopics.add(session.topic);
           await client.disconnect({
-            topic: approved.topic,
-            reason: { code: 6000, message: 'Incompatible Zcash session permissions or addresses' },
-          }).catch(() => undefined);
+            topic: session.topic,
+            reason: { code: 6000, message: 'WalletConnect pairing canceled' },
+          });
+        }).catch(() => undefined).finally(() => {
+          if (pairingTopic) this.canceledPairingTopics.delete(pairingTopic);
+        });
+      };
+      if (signal?.aborted) discardApproval();
+      else signal?.addEventListener('abort', discardApproval, { once: true });
+
+      try {
+        const [, approved] = await Promise.all([
+          this.displayPairingUri(uri, signal),
+          approvalPromise,
+        ]);
+        signal?.throwIfAborted();
+        try {
+          return this.useSession(approved);
+        } catch (error) {
+          // Do not leave an invalid fresh approval available for later restoration.
+          if (isObject(approved) && typeof approved.topic === 'string' && approved.topic) {
+            await client.disconnect({
+              topic: approved.topic,
+              reason: { code: 6000, message: 'Incompatible Zcash session permissions or addresses' },
+            }).catch(() => undefined);
+          }
+          throw error;
         }
-        throw error;
+      } finally {
+        signal?.removeEventListener('abort', discardApproval);
       }
     } catch (error) {
+      signal?.throwIfAborted();
       const normalized = normalizeProviderError(
         error,
         'Failed to connect through WalletConnect',
@@ -438,6 +493,14 @@ export class WalletConnectZcashWalletAdapter extends BaseZcashWalletAdapter {
       else this.setError(normalized);
       throw normalized;
     }
+  }
+
+  private async displayPairingUri(uri: string | undefined, signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
+    if (!uri) return;
+    this.emit('displayUri', uri);
+    signal?.throwIfAborted();
+    await this.onDisplayUri?.(uri);
   }
 
   private useSession(session: WalletConnectSession): ZcashConnection {
@@ -563,7 +626,7 @@ function validateSession(session: WalletConnectSession): void {
   if (!Array.isArray(namespace.accounts) || namespace.accounts.length === 0) {
     throw new WalletProviderError('WalletConnect session did not include a Zcash mainnet account');
   }
-  // Also reject malformed, mixed-network, oversized, or ambiguous account lists
+  // Also reject malformed, mixed-network, or ambiguous account lists
   // before either a new or a restored session can become connected.
   connectionFromSession(session);
 }
@@ -654,12 +717,13 @@ function addressFromAccount(account: unknown): string {
 
 /** Structural validation only. The wallet must decode checksums and UA receivers. */
 function addressType(address: unknown): 'transparent' | 'shielded' {
-  if (
-    typeof address !== 'string' ||
-    address.length > ZCASH_WALLETCONNECT_ACCOUNT_ADDRESS_MAX_LENGTH ||
-    !/^[-.%a-zA-Z0-9]+$/.test(address)
-  ) {
-    throw new WalletProviderError('WalletConnect account address must contain 1–128 CAIP-10 characters; long Unified Addresses are not supported in session accounts');
+  if (typeof address !== 'string' || !/^[-.%a-zA-Z0-9]+$/.test(address)) {
+    throw new WalletProviderError('WalletConnect account address is empty or contains unsupported characters');
+  }
+  if (address.length > ZCASH_WALLETCONNECT_ACCOUNT_ADDRESS_MAX_LENGTH) {
+    // The JS SignClient accepts the full UA in the existing account format.
+    if (/^u1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]+$/.test(address)) return 'shielded';
+    throw new WalletProviderError('Only mainnet Unified Addresses can exceed 128 characters in WalletConnect accounts');
   }
   if (/^(?:t1|t3).+/.test(address)) return 'transparent';
   if (/^(?:zs1|u1).+/.test(address)) return 'shielded';

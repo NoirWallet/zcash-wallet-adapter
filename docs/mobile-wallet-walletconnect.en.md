@@ -51,8 +51,8 @@ This section defines the version, permission, and address constraints for this r
 | Namespace | `bip122` |
 | CAIP-2 chain ID | `bip122:00040fe8ec8471911baa1db1266ea15d` |
 | Adapter's internal chain name | `zcash:mainnet` (not a replacement for the session's CAIP-2 ID) |
-| CAIP-10 account | `<CAIP-2 chain ID>:<authorized mainnet address>` |
-| Address segment syntax | `[-.%a-zA-Z0-9]{1,128}`; the 128-character limit excludes the chain ID and separator |
+| Session account | `<CAIP-2 chain ID>:<authorized mainnet address>` |
+| Address segment syntax | `[-.%a-zA-Z0-9]{1,128}` for CAIP-10 accounts. As a compatibility extension, the adapter accepts longer mainnet `u1` addresses with lowercase Bech32 data characters. |
 | Supported session-address prefixes | `t1` / `t3` (transparent), `zs1` (Sapling), `u1` (Unified Address with a wallet-validated shielded receiver) |
 | Account grouping | One logical account; at most one distinct transparent and one distinct shielded address. Identical duplicate entries are tolerated |
 
@@ -80,8 +80,7 @@ An older session missing any required permission or containing unsupported accou
 The approved `namespaces.bip122` MUST explicitly contain `chains: ["bip122:00040fe8ec8471911baa1db1266ea15d"]` and the actual authorized accounts. Missing, empty, or additional chains are rejected for both approval and restoration. This is a requirement of this adapter profile:
 
 ```ts
-// Replace placeholders with actual authorized mainnet addresses, each <=128
-// characters, for one logical account. Placeholders are not valid addresses.
+// Use the complete authorized mainnet addresses for one logical account.
 const approvedNamespace = {
   chains: ['bip122:00040fe8ec8471911baa1db1266ea15d'],
   methods: [
@@ -96,13 +95,11 @@ const approvedNamespace = {
 };
 ```
 
-Authorize both supported shielded and transparent addresses when available and permitted by the user so the corresponding DApp fields can be populated. Do not mix independent wallet accounts, or return two different addresses of the same category. All session accounts must use the exact mainnet chain ID above; testnet, empty, unknown-prefix, and overlength addresses are unsupported.
+Authorize both supported shielded and transparent addresses when available and permitted by the user so the corresponding DApp fields can be populated. Use the exact mainnet chain ID above and at most one address per category from the same logical wallet account.
 
 The adapter checks the chain, address character set, length, and supported prefixes. These are syntax checks, **not full address decoding, checksum verification, ownership proof, or validation of UA receivers**. The wallet MUST decode each address, verify its checksum and mainnet network, and confirm that a UA used as `shielded` has a supported shielded receiver. A `u1` prefix alone is not evidence of this capability. Sprout, TEX, and testnet addresses are outside this revision's session/get-address support.
 
-**A complete UA longer than 128 characters is not supported in session accounts by this contract.** Do not truncate it, substitute a hash or invented ID, or silently expose a transparent address to bypass the restriction. If the wallet cannot obtain the user's authorization for an actual supported address, this session/address model cannot represent that wallet account. Supporting it requires a separately specified future protocol change; this guide does not introduce an alternative identity or address RPC.
-
-The limit comes from the account-address segment in [CAIP-10](https://github.com/ChainAgnostic/CAIPs/blob/main/CAIPs/caip-10.md), not the [Zcash Unified Address encoding](https://zips.z.cash/zip-0316). It also applies to the authorized address returned by `zcash_getAddress`. **It does not apply to `zcash_transfer.params.to`**: a transfer recipient is a payment address, not a CAIP-10 account. A wallet may accept a longer mainnet UA recipient after validating the full address and receiver support.
+The adapter accepts complete mainnet `u1` addresses longer than 128 characters in session accounts, account events, and `zcash_getAddress`. This extends the address segment of [CAIP-10](https://standards.chainagnostic.org/CAIPs/caip-10) for [Zcash Unified Addresses](https://zips.z.cash/zip-0316). Verify that both peers' WalletConnect SDKs accept the longer account value. Preserve the complete address and the user's address disclosure choices. `zcash_transfer.params.to` accepts complete payment addresses supported by the wallet.
 
 ### Address Support Matrix
 
@@ -115,8 +112,7 @@ confirm ownership for disclosed accounts, and select supported receivers.
 | --- | --- | --- | --- |
 | Mainnet `t1` / `t3` | Accepted within the profile's syntax/length limits | Must also be currently selected and session-authorized | Forwarded; wallet validates recipient and funding/memo support |
 | Mainnet `zs1` | Accepted within the profile's syntax/length limits | Must also be currently selected and session-authorized | Forwarded; wallet validates recipient and funding/memo support |
-| Mainnet Revision 0 `u1`, at most 128 characters | Accepted as shielded only with wallet-validated shielded receiver support | Must also be currently selected and session-authorized | Complete address forwarded; wallet decodes and selects a receiver |
-| Mainnet Revision 0 `u1`, over 128 characters | Rejected; a wallet authorizing only this address cannot connect under this model | Rejected; no truncated or substituted address | Complete address forwarded without the CAIP-10 length cap; wallet decodes and selects a receiver |
+| Mainnet Revision 0 `u1`, including over 128 characters | Accepted as shielded with wallet-validated receiver support and peer SDK compatibility | Must also be currently selected and session-authorized | Complete address forwarded for wallet decoding and receiver selection |
 | Revision 2 `zu` / `tu`, Sprout, TEX, or another prefix outside this profile | Rejected | Rejected | No adapter address decoder is provided; wallet must reject unsupported formats |
 | Testnet or malformed address | Rejected by account syntax/network checks where detectable; checksum checks remain wallet-side | Rejected by the same checks | Wallet MUST reject invalid encoding or a network mismatch; forwarding is not validation |
 
@@ -124,15 +120,9 @@ The pinned [upstream fixtures](../src/wallets/walletconnect/__fixtures__/README.
 include 106-character single-receiver UAs, 141-character transparent-plus-shielded
 UAs, a 178-character Sapling-plus-Orchard UA, a 213-character three-receiver UA,
 and an example containing an unknown item. These lengths describe the selected
-vectors, not all possible UAs. Adapter tests verify short-UA accounts, long-UA
-rejection, and full-recipient forwarding; they do not run a wallet decoder or
-execute a payment. Synthetic 128/129-character fixtures test syntax boundaries
-separately.
-
-For wallets requiring longer UAs as their only disclosed account addresses,
-full compatibility remains an [open RFC design question](rfc/0001-zcash-walletconnect.md#unified-address-compatibility).
-This revision does not define a replacement identity, new address RPC, or an
-automatic transparent-address fallback.
+vectors. Adapter tests verify approval, address lookup, account events, session
+restoration, and recipient forwarding with the complete addresses. Wallets and
+dApps requiring strict CAIP-10 interoperability can follow the [open RFC design discussion](rfc/0001-zcash-walletconnect.md#unified-address-compatibility).
 
 ## 4. Mobile Wallet Implementation
 
@@ -198,8 +188,9 @@ walletKit.on('session_proposal', async ({ id, params }) => {
   const addresses = [account.shieldedAddress, account.transparentAddress]
     .filter((address): address is string => Boolean(address));
   if (addresses.length === 0 || addresses.some((address) =>
-    address.length > 128 ||
-    !/^(?:t1|t3|zs1|u1)[-.%a-zA-Z0-9]+$/.test(address))) {
+    address.length > 128
+      ? !/^u1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]+$/.test(address)
+      : !/^(?:t1|t3|zs1|u1)[-.%a-zA-Z0-9]+$/.test(address))) {
     await walletKit.rejectSession({
       id, reason: { code: 5103, message: 'Unsupported session address format' },
     });
@@ -244,8 +235,7 @@ walletKit.on('session_request', async ({ topic, id, params }) => {
     let result: unknown;
     switch (method) {
       case 'zcash_getAddress':
-        // Return an address from this topic's persisted current selection;
-        // do not substitute a newly selected or unsupported long UA.
+        // Return the complete address from this topic's persisted current selection.
         result = {
           account: `${CHAIN}:${account.shieldedAddress || account.transparentAddress}`,
           address: account.shieldedAddress || account.transparentAddress,
@@ -334,7 +324,7 @@ Amounts are **decimal strings in ZEC with at most eight decimal places**. Use in
 
 ### `zcash_getAddress`
 
-The adapter sends `{}`. Return one of this session's currently selected addresses, preferably shielded. Initially the current address set is the approved session account set; a valid `accountsChanged` event replaces the current set without expanding the session authorization set. `address` is required; `account` and `type` are optional. If supplied, `account` MUST equal `<mainnet CAIP-2 ID>:<address>` and belong to the approved session. If supplied, `type` MUST be `transparent` for `t1`/`t3`, or `shielded` for a wallet-validated `zs1`/`u1` address. The same character, prefix, and 128-character address limit in Section 3 applies. Wallets may additionally accept `type: 'shielded' | 'transparent'` in requests, but the adapter's `getAddress()` does not send that option.
+The adapter sends `{}`. Return one of this session's currently selected addresses, preferably shielded. Initially the current address set is the approved session account set; a valid `accountsChanged` event replaces the current set without expanding the session authorization set. `address` is required; `account` and `type` are optional. If supplied, `account` MUST equal `<mainnet CAIP-2 ID>:<address>` and belong to the approved session. If supplied, `type` MUST be `transparent` for `t1`/`t3`, or `shielded` for a wallet-validated `zs1`/`u1` address. Apply the session address rules in Section 3, including support for complete long `u1` addresses. Wallets may additionally accept `type: 'shielded' | 'transparent'` in requests, but the adapter's `getAddress()` does not send that option.
 
 ```json
 {
