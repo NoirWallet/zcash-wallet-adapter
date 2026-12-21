@@ -48,7 +48,7 @@ export function App() {
 }
 ```
 
-The user chooses `Zcash QR Wallet Adapter`, scans the QR code with a compatible wallet, and approves the session. That label identifies the transport, not a wallet catalog or a guarantee that a particular mobile wallet supports the protocol. On the same phone, the selector also offers the complete pairing URI; wallet-specific deep links require application-specific integration. `autoConnect` restores an approved compatible session without showing a new QR code. The built-in selector handles connecting, so the panel below does not need another Connect button.
+The user chooses `Zcash QR Wallet`, scans the QR code with a compatible wallet, and approves the session. On the same phone, the selector offers the complete pairing URI. Wallet-specific deep links require application-specific integration. `autoConnect` restores an approved compatible session without showing a new QR code.
 
 ```tsx
 // WalletPanel.tsx (client component)
@@ -170,4 +170,4 @@ These Zcash RPC conventions belong to this adapter; they are not an official Wal
 
 Amounts are decimal ZEC strings with at most eight decimal places. Transfers default to **shielded** funding when `fundingSource` is omitted; set `'transparent'` explicitly if intended. The wallet confirms and broadcasts a transfer before returning a transaction ID. PCZT signing is not supported over WalletConnect. For wallet-side implementation, see the [mobile wallet integration guide](mobile-wallet-walletconnect.en.md); for test cases, see the [acceptance specification](walletconnect-acceptance.en.md).
 
-The approved `chains` array must explicitly contain only the mainnet chain ID. `getBalance()` requires all five decimal-string fields (`transparent`, `shielded`, `total`, `spendable`, `available`); missing or malformed fields fail instead of becoming zero. `chainChanged` data must be the exact mainnet CAIP-2 string, never an object. Method errors follow the required [error contract](mobile-wallet-walletconnect.en.md#error-responses).
+The approved `chains` array must explicitly contain only the mainnet chain ID. `getBalance()` requires the decimal-string fields `transparent`, `shielded`, and `total`. The optional fields `spendable` and `available` are returned when the wallet reports them. `chainChanged` data must be the exact mainnet CAIP-2 string. Method errors follow the [error contract](mobile-wallet-walletconnect.en.md#error-responses).

@@ -112,7 +112,8 @@ It requests the Zcash mainnet chain
 - `zcash_signMessage`
 
 Approved sessions must explicitly declare only the mainnet chain in `chains`.
-Balances require all five decimal-string fields; missing values are rejected.
+Balances require `transparent`, `shielded`, and `total` as decimal ZEC strings.
+Wallets can also report `spendable` and `available` when known.
 `getAddress()` follows the current address selection after account events.
 Method failures follow the required [error contract](docs/mobile-wallet-walletconnect.en.md#error-responses).
 
@@ -441,7 +442,7 @@ export function App() {
 
 Keep the `adapters` array stable by declaring it outside the component or by
 creating it with `useMemo`. The selector shows one
-`Zcash QR Wallet Adapter` transport entry; SignClient does not provide a
+`Zcash QR Wallet` transport entry; SignClient does not provide a
 wallet catalog. The built-in selector renders the pairing QR code automatically.
 Applications using the headless provider must render the URI from the adapter's
 `displayUri` event or `onDisplayUri` callback.

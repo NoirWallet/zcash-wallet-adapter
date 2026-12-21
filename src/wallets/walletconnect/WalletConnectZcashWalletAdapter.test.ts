@@ -194,7 +194,7 @@ describe('WalletConnectZcashWalletAdapter', () => {
     },
   );
 
-  it.each(['transparent', 'shielded', 'total', 'spendable', 'available'])(
+  it.each(['transparent', 'shielded', 'total'])(
     'rejects balances missing required %s instead of fabricating zero', async (field) => {
       const client = new MockSignClient();
       delete (client.balanceResponse as Record<string, unknown>)[field];
@@ -205,11 +205,31 @@ describe('WalletConnectZcashWalletAdapter', () => {
     },
   );
 
+  it.each([{}, { spendable: '0.29' }, { available: '0.28' }])(
+    'returns wallet-reported balances when spendability fields are omitted %#',
+    async (optionalFields) => {
+      const client = new MockSignClient();
+      const balances = { transparent: '0.1', shielded: '0.2', total: '0.3' };
+      client.balanceResponse = { ...balances, ...optionalFields };
+      const adapter = new WalletConnectZcashWalletAdapter({ projectId: 'project-id', client });
+      await adapter.connect();
+
+      const { accounts, ...result } = await adapter.getBalance();
+      expect(result).toEqual({ ...balances, ...optionalFields });
+      expect(accounts[0]?.balance).toEqual({
+        ...balances,
+        ...('spendable' in optionalFields ? { spendable: optionalFields.spendable } : {}),
+      });
+    },
+  );
+
   it.each([null, {}, { confirmed: '12.5', spendable: '10' },
     ...['', ' 1', '-1', '1e2', '01', '0.000000001', 0, null, undefined].map(
       (shielded) => ({ transparent: '0', shielded, total: '0', spendable: '0', available: '0' }),
     ),
     { transparent: '0.1', shielded: '0.2', total: '0.30000001', spendable: '0', available: '0' },
+    { transparent: '1', shielded: '0', total: '1', spendable: null },
+    { transparent: '1', shielded: '0', total: '1', available: '1e-1' },
     { transparent: '1', shielded: '0', total: '1', spendable: '1.00000001', available: '0' },
     { transparent: '1', shielded: '0', total: '1', spendable: '0', available: '2' },
   ])('rejects malformed or inconsistent balances %#', async (response) => {

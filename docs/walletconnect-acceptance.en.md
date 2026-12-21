@@ -55,7 +55,7 @@ WC-04 Balances
 
 Action: call getBalance() and compare against the same wallet account at the same synchronization state.
 
-Pass: normalized fields include transparent, shielded, total, spendable, and available. Amounts are ZEC decimal strings without floating-point precision loss. Compare equivalent balance categories; available need not equal total. All five fields are required non-negative decimal strings with at most eight decimal places. Omit each field and test null, numeric, negative, exponent, and overprecision values: each must fail without a fabricated zero. A legacy confirmed-only response must fail. Unknown balances must produce an error. Verify total equals transparent plus shielded and spendable/available do not exceed total, using integer zatoshi.
+Pass: `transparent`, `shielded`, and `total` are required. `spendable` and `available` are preserved when reported and absent when omitted. Each provided amount must be a non-negative decimal ZEC string with at most eight decimal places. Missing required fields and null, numeric, negative, exponent, or overprecision values must fail. Verify in integer zatoshi that `total = transparent + shielded` and that `spendable` and `available` are at most `total` when reported.
 
 ## 3. Message Signing and Transactions
 

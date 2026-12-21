@@ -338,7 +338,7 @@ Connection addresses come from session accounts. This RPC does not replace corre
 
 ### `zcash_getBalance`
 
-Request parameters: `{}`. All five fields below are REQUIRED, using non-negative decimal ZEC strings with at most eight decimal places (no signs, exponent notation, whitespace, or leading zeroes except `0`):
+Send `{}` as the request parameters. The response requires `transparent`, `shielded`, and `total`. Include `spendable` and `available` when known. Encode amounts as non-negative decimal ZEC strings with at most eight decimal places.
 
 ```json
 {
@@ -350,7 +350,7 @@ Request parameters: `{}`. All five fields below are REQUIRED, using non-negative
 }
 ```
 
-These represent transparent, shielded, total, spendable, and available balances. Calculate them from the wallet's actual synchronization and locking state; never label unspendable funds as available just to fill a field. The adapter rejects missing or malformed fields; it neither substitutes zero nor derives missing values from other fields. The legacy `confirmed` field is not a replacement for any required field. `"0"` means a known zero balance, never unknown or unavailable data. If the wallet cannot determine a required balance, it MUST return an error. The adapter validates balance sums and bounds in integer zatoshi. The wallet MUST calculate `total = transparent + shielded` in integer zatoshi; `available` and `spendable` describe its actual spendability constraints and MUST NOT exceed total.
+The wallet MUST calculate `total = transparent + shielded` in integer zatoshi and return an error if any required balance is unknown. Use `"0"` for a known zero balance. `spendable` and `available` reflect the wallet's actual spending constraints and MUST be at most `total`. The adapter validates provided values and leaves omitted optional fields absent.
 
 ### `zcash_transfer`
 
@@ -472,7 +472,7 @@ const txid = await wallet.signAndSendTransaction({
 
 `renderPairingQr` is a placeholder function implemented by the DApp. Production applications should bind actions to separate buttons, handle errors, and display approval and transaction states. React applications can use `WalletProvider` and `useWallet()`; the built-in wallet selector renders the QR code. See the [README](../README.md#walletconnect).
 
-The adapter currently displays `Zcash QR Wallet Adapter`, but transport compatibility depends on the namespace and methods, not the peer wallet's brand. Showing Zodl branding or a button that opens its mobile App requires additional DApp UI and wallet-link configuration; implementing wallet RPC does not add those features automatically.
+The connection entry displays `Zcash QR Wallet`. Transport compatibility depends on the namespace and methods supported by the wallet. Showing Zodl branding or opening its mobile app requires DApp UI and wallet-link configuration.
 
 ## 8. Integration and Acceptance Checklist
 

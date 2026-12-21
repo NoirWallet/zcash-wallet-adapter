@@ -128,8 +128,8 @@ interface WalletConnectBalanceResult {
   transparent: string;
   shielded: string;
   total: string;
-  spendable: string;
-  available: string;
+  spendable?: string;
+  available?: string;
 }
 
 interface WalletConnectTransferResult {
@@ -147,7 +147,7 @@ interface WalletConnectSignMessageResult {
 
 export class WalletConnectZcashWalletAdapter extends BaseZcashWalletAdapter {
   readonly name = 'noir-zcash-walletconnect';
-  readonly displayName = 'Zcash QR Wallet Adapter';
+  readonly displayName = 'Zcash QR Wallet';
   readonly icon = ZCASH_QR_WALLET_ICON;
   readonly url = 'https://zknoir.com';
   readonly supportedChains = ['zcash:mainnet'] as const;
@@ -321,37 +321,41 @@ export class WalletConnectZcashWalletAdapter extends BaseZcashWalletAdapter {
       'zcash_getBalance',
       {},
     );
-    const fields = ['transparent', 'shielded', 'total', 'spendable', 'available'] as const;
-    if (!isObject(result) || fields.some((field) =>
-      typeof result[field] !== 'string' || !/^(?:0|[1-9]\d*)(?:\.\d{1,8})?$/.test(result[field])
-    )) {
-      throw new WalletProviderError('WalletConnect balance requires transparent, shielded, total, spendable, and available as non-negative decimal ZEC strings');
+    const isZecAmount = (value: unknown): value is string =>
+      typeof value === 'string' && /^(?:0|[1-9]\d*)(?:\.\d{1,8})?$/.test(value);
+    if (!isObject(result) || !isZecAmount(result.transparent) ||
+        !isZecAmount(result.shielded) || !isZecAmount(result.total)) {
+      throw new WalletProviderError('WalletConnect balance requires transparent, shielded, and total as non-negative decimal ZEC strings');
     }
     const { transparent, shielded, total, spendable, available } = result;
+    if ((spendable !== undefined && !isZecAmount(spendable)) ||
+        (available !== undefined && !isZecAmount(available))) {
+      throw new WalletProviderError('WalletConnect spendable and available balances must be non-negative decimal ZEC strings when provided');
+    }
     const zatoshi = (amount: string): bigint => {
       const [whole, fraction = ''] = amount.split('.');
       return BigInt(whole!) * 100_000_000n + BigInt(fraction.padEnd(8, '0'));
     };
-    if (zatoshi(total) !== zatoshi(transparent) + zatoshi(shielded) ||
-      zatoshi(spendable) > zatoshi(total) || zatoshi(available) > zatoshi(total)) {
+    const totalZatoshi = zatoshi(total);
+    if (totalZatoshi !== zatoshi(transparent) + zatoshi(shielded) ||
+        (spendable !== undefined && zatoshi(spendable) > totalZatoshi) ||
+        (available !== undefined && zatoshi(available) > totalZatoshi)) {
       throw new WalletProviderError('WalletConnect returned inconsistent Zcash balances');
     }
 
     const account = this.connection?.accounts[0];
+    const balance = { transparent, shielded, total, ...(spendable !== undefined ? { spendable } : {}) };
 
     return {
-      transparent,
-      shielded,
-      total,
-      spendable,
-      available,
+      ...balance,
+      ...(available !== undefined ? { available } : {}),
       accounts: account
         ? [
             {
               id: account.id,
               walletId: account.walletId,
               accountId: account.accountId,
-              balance: { transparent, shielded, total, spendable },
+              balance,
               synced: true,
             },
           ]
