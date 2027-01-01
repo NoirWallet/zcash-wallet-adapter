@@ -23,10 +23,21 @@ export interface NoirZcashProvider {
   disconnect?(): Promise<void>;
 }
 
+/** EIP-6963 reverse-DNS identifier announced by Noir Wallet's EVM provider. */
+export const NOIR_WALLET_EIP6963_RDNS = 'com.zknoir' as const;
+
+export interface NoirEvmProvider {
+  request<T = unknown>(args: NoirRequestArguments): Promise<T>;
+  on?(event: string, handler: (...args: unknown[]) => void): void;
+  removeListener?(event: string, handler: (...args: unknown[]) => void): void;
+}
+
 export interface InjectedNoirWallet {
   isNoirWallet: boolean;
   version?: string;
   zcash: NoirZcashProvider;
+  /** Optional EIP-1193 EVM provider exposed alongside Zcash by Noir Wallet. */
+  ethereum?: NoirEvmProvider;
 }
 
 export interface NoirWindow {

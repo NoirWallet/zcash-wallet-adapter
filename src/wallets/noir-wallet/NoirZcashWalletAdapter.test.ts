@@ -9,10 +9,11 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 
 import { NoirZcashWalletAdapter } from './NoirZcashWalletAdapter.js';
-import type {
-  NoirRequestArguments,
-  NoirWindow,
-  NoirZcashProvider,
+import {
+  NOIR_WALLET_EIP6963_RDNS,
+  type NoirRequestArguments,
+  type NoirWindow,
+  type NoirZcashProvider,
 } from './provider.js';
 
 const primaryConnection = {
@@ -108,6 +109,28 @@ describe('NoirZcashWalletAdapter', () => {
     expect(adapter.icon).toBe(
       'https://img.rhea.finance/images/noir-icon-128.png',
     );
+  });
+
+  it('exposes the official EIP-6963 rdns constant and accepts dual-chain zcash + ethereum injection', async () => {
+    expect(NOIR_WALLET_EIP6963_RDNS).toBe('com.zknoir');
+
+    const provider = new MockProvider();
+    const evmRequest = vi.fn(async () => ['0x222200000000000000000000000000000000b07e']);
+    const browserWindow: NoirWindow = {
+      noirwallet: {
+        isNoirWallet: true,
+        version: '2.3.3',
+        zcash: provider,
+        ethereum: { request: evmRequest },
+      },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+    const adapter = new NoirZcashWalletAdapter({ window: browserWindow });
+
+    await expect(adapter.detect()).resolves.toBe(true);
+    expect(adapter.extensionVersion).toBe('2.3.3');
+    expect(browserWindow.noirwallet?.ethereum).toBeDefined();
   });
 
   it('connects after account authorization without requesting an optional public key', async () => {
