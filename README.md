@@ -597,6 +597,8 @@ Transaction and signing failures emit `error` without clearing a valid connectio
 3. `fundingSource: 'transparent'` reveals and may link the selected UTXOs. Privacy-first applications should use `shielded`.
 4. `available` is more accurate for a maximum payment than subtracting a fixed fee from the balance. Use `getMaxTransfer()` for an exact send-max estimate.
 5. Mainnet and testnet are distributed as separate wallet builds. The adapter's `network` option controls application state and validation; it does not ask the wallet to switch networks.
+6. **Origin injection scope (`localhost` vs. `127.0.0.1`):** Noir Wallet's extension content script injects `window.noirwallet` on `https://*/*` and `http://localhost/*`, not `http://127.0.0.1/*`. During local development, serve your dApp on `http://localhost` so `NoirZcashWalletAdapter.detect()` discovers the injected provider instead of resolving to `NotDetected`.
+7. **Dual-chain Zcash + EVM pairing (EIP-6963 `com.zknoir`):** Applications combining shielded Zcash payments (`window.noirwallet.zcash` via `NoirZcashWalletAdapter`) with EVM chains (such as BNB Chain) can discover Noir Wallet's EVM provider via exact EIP-6963 `info.rdns === NOIR_WALLET_EIP6963_RDNS` (`'com.zknoir'`) or `window.noirwallet.ethereum` rather than matching display name strings. Verified against Noir Wallet `v2.3.1`–`v2.3.3`.
 
 ## Provider RPC mapping
 
